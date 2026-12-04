@@ -80,12 +80,46 @@ jobs:
             htmlcov/
           retention-days: 7
 
+  # ------------------------------------------------------------ docker_validate
+  # Build the Docker image, run containerized tests, scan with Trivy, and verify
+  # the running container responds on http://localhost:8000.
+  docker-validate:
+    name: docker / validate
+    needs: [run-test, calculate-coverage]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build Docker image
+        run: docker build -t iyedm/tp4:${{ github.sha }} .
+      - name: Run pytest inside container
+        run: docker run --rm iyedm/tp4:${{ github.sha }} pytest -v
+      - name: Scan Docker image with Trivy
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+            aquasec/trivy:latest image --severity HIGH,CRITICAL --exit-code 0 iyedm/tp4:${{ github.sha }}
+      - name: Start container and validate endpoints via curl
+        run: |
+          docker run -d --name tp4-ci -p 8000:8000 iyedm/tp4:${{ github.sha }}
+          for i in $(seq 1 15); do
+            if curl --fail --silent http://localhost:8000 > /dev/null; then
+              curl --fail --silent --show-error http://localhost:8000 && echo ""
+              curl --fail --silent --show-error -H "api-key: mysecretkey" http://localhost:8000/secure && echo ""
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs tp4-ci
+          exit 1
+      - name: Clean up test container
+        if: always()
+        run: docker rm -f tp4-ci || true
+
   # ---------------------------------------------------------------------- deploy
   # Continuous deployment to Render: only on a push to main, only after
-  # code_quality and test passed.
+  # code_quality, test, and docker_validate passed.
   deploy-render:
     name: deploy / render
-    needs: [run-test, calculate-coverage]
+    needs: [run-test, calculate-coverage, docker-validate]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: production
