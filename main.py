@@ -3,7 +3,7 @@
 import socket
 from typing import Dict, List, Optional
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
@@ -119,3 +119,11 @@ def remove(item_id: int) -> dict:
         raise HTTPException(status_code=404, detail="Item not found")
     del items[item_id]
     return {"deleted": item_id, "developer": "Dev1"}
+
+
+@app.get("/secure")
+async def secure_endpoint(api_key: str = Header(...)) -> dict:
+    """Protect access using a static API key passed in the api-key header."""
+    if api_key != "mysecretkey":
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    return {"message": "Welcome to the secure endpoint!"}

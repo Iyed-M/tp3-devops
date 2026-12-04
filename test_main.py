@@ -26,6 +26,13 @@ def test_root():
     assert response.json() == {"message": "it works !"}
 
 
+def test_read_root():
+    """GET / includes a message field in its JSON response."""
+    response = client.get("/")
+    assert response.status_code == 200
+    assert "message" in response.json()
+
+
 def test_soustraction():
     """GET /soustraction returns a - b."""
     response = client.get("/soustraction", params={"a": 10, "b": 4})
@@ -130,3 +137,23 @@ def test_remove_missing_item():
     response = client.delete("/remove/99")
     assert response.status_code == 404
     assert response.json() == {"detail": "Item not found"}
+
+
+def test_secure_valid_key():
+    """GET /secure succeeds when the expected api-key header is provided."""
+    response = client.get("/secure", headers={"api-key": "mysecretkey"})
+    assert response.status_code == 200
+    assert response.json() == {"message": "Welcome to the secure endpoint!"}
+
+
+def test_secure_invalid_key():
+    """GET /secure returns 401 when api-key is invalid."""
+    response = client.get("/secure", headers={"api-key": "wrongkey"})
+    assert response.status_code == 401
+    assert response.json() == {"detail": "Unauthorized"}
+
+
+def test_secure_missing_key():
+    """GET /secure returns 422 when the api-key header is missing."""
+    response = client.get("/secure")
+    assert response.status_code == 422
